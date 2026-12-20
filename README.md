@@ -1,8 +1,8 @@
 # Cloudflare Email Fallback Worker
 
-Normal Cloudflare Email Routing forwarding first. If that attempt throws, send a new message from a configurable address to the **same** destination, with the intact original attached as `original.eml`. No R2, KV, or database. The Worker keeps the original only in memory for the request and does not log addresses or email content.
+Normal Cloudflare Email Routing forwarding first. If that attempt throws, send a new message from a configurable address to the **same** destination, with a plain-text preview, the original sender listed at the end, and the intact original attached as `original.eml`. Small attachments are also copied as separate downloads when they fit. No R2, KV, or database. The Worker keeps the original only in memory for the request and does not log addresses or email content.
 
-正常转发成功不补发。转发失败时，用可配置的发件地址给同一个目标发送一封新邮件，并附原始 `.eml`。不存盘，不使用 R2；收件人应按普通邮件附件处理原件。
+正常转发成功不补发。转发失败时，用可配置的发件地址给同一个目标发送一封新邮件，直接展示纯文本正文，末尾标明原发件人，并附原始 `.eml`。体积允许时也单独附上原附件。不存盘，不使用 R2；收件人应按普通邮件附件处理原件。
 
 ## Setup
 
@@ -17,7 +17,7 @@ Normal Cloudflare Email Routing forwarding first. If that attempt throws, send a
 
    Exact mappings win. With only `DEFAULT_TARGET`, you can omit `ROUTING_MAP`. To cover all remaining addresses on a domain, also point Cloudflare’s catch-all rule to this Worker; setting the variable alone does not change any Routing rule. Use a verified mailbox that does not route back to this Worker.
 
-3. Deploy using Wrangler (`npx wrangler deploy`). If using CLI secrets, upload the Worker before setting its secrets and **do not connect a route yet**. Consider restricting the [send binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) to the private sender and destinations in your deployment. The public example is generic.
+3. Install the pinned dependencies (`npm ci`), then deploy using Wrangler (`npx wrangler deploy`). If using CLI secrets, upload the Worker before setting its secrets and **do not connect a route yet**. Consider restricting the [send binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) to the private sender and destinations in your deployment. The public example is generic.
 4. Point a disposable alias to **Send to a Worker** and test normal delivery and fallback against a controlled test mailbox/rejection. Only then switch the intended existing rule to this Worker. No change to MX or other rules is needed. To roll back, restore the original **Send to an email** action and destination.
 
 ## Reuse destinations from existing Routing rules
@@ -39,7 +39,7 @@ Import only the aliases you are switching; inspect the generated map privately. 
 
 - If both attempts fail, the Worker throws so Routing can return a temporary SMTP failure. The sending server decides whether it retries. A retry or ambiguous destination timeout can cause duplicates.
 - A successful fallback means Email Sending **accepted** it, not that the recipient inbox received it. Check Email Sending Activity Log. Bounces after acceptance do not trigger another fallback. Do not configure the target to route back into this Worker.
-- Originals above 17 MiB still get a normal forward attempt but are too large for this fallback's conservative attachment budget (Cloudflare caps the new message, including MIME overhead, at 25 MiB). Nothing is silently sent without the original attached.
-- `npm test` (Node.js 22+) runs local mocked tests without credentials. It does not prove live delivery, client attachment rendering, or that a particular provider will accept the message. Verify both paths on a disposable alias before using it for important mail.
+- Originals above 17 MiB still get a normal forward attempt but are too large for this fallback's conservative attachment budget (Cloudflare caps the new message, including MIME overhead, at 25 MiB). Nothing is silently sent without the original attached. Only up to ten original attachments are duplicated as separate files, within the same attachment budget; all original attachments remain in `original.eml`. HTML-only messages are converted to plain text without rendering remote content. The sender footer repeats the received headers, not a verification claim.
+- `npm ci && npm test` (Node.js 22+) runs local mocked tests without credentials. It does not prove live delivery, client attachment rendering, or that a particular provider will accept the message. Verify both paths on a disposable alias before using it for important mail.
 
 MIT licensed.

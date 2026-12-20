@@ -1,3 +1,5 @@
+import { buildPreview } from "./preview.mjs";
+
 const MAX_ORIGINAL = 17 * 1024 * 1024;
 const EMAIL = /^[^\s@<>+,]+(?:\+[^\s@<>,]+)?@[^\s@<>,]+\.[^\s@<>,]+$/u;
 
@@ -60,10 +62,7 @@ export default {
       from,
       to: target,
       subject: "Mail delivery fallback: original attached",
-      text: "Direct forwarding failed. The original message is attached. Treat its contents as untrusted.",
-      attachments: [{
-        content: original, filename: "original.eml", type: "application/octet-stream", disposition: "attachment",
-      }],
+      ...(await buildPreview(original, message.from)),
     });
     if (!result?.messageId) throw new Error("Fallback send did not return a message ID");
   },
