@@ -29,14 +29,13 @@ test("failed forward previews the body, keeps original and attachments, and ends
   assert.deepEqual(new Uint8Array(sent.attachments[1].content), new Uint8Array([0, 255, 16]));
 });
 
-test("HTML preserves common formatting and excludes remote images and scripts", async () => {
-  const message = fixture(header, "Content-Type: text/html; charset=UTF-8", "",
-    '<p>One &amp; two</p><a href="https://example.org/tracking">read here</a><img src="https://example.org/pixel"><script>hidden()</script>');
+test("HTML retains original document, CSS and image, with only a footer inside body", async () => {
+  const head = '<!doctype html><html><head><style>@media (max-width: 600px) {.card { padding: 8px 12px; }}</style></head>';
+  const content = '<body class="email"><table width="600" cellpadding="24"><tr><td class="card" style="font-family: serif; padding: 8px 12px">Text <a href="https://example.org/offer">link</a><img src="https://example.org/logo.png"></td></tr></table>';
+  const message = fixture(header, "Content-Type: text/html; charset=UTF-8", "", head + content + "</body></html>");
   const result = await buildPreview(message, sender);
-  assert.ok(result.html.startsWith("<p>One &amp; two</p>"));
-  assert.match(result.html, /<a href="https:\/\/example.org\/tracking">read here<\/a>/);
-  assert.doesNotMatch(result.html, /pixel|hidden\(\)|Direct forwarding failed/);
-  assert.match(result.html, /<hr><p>Original sender:/);
+  const footer = "<hr><p>Original sender: Sender Name &lt;sender@example.net&gt;<br>SMTP envelope sender: bounce@example.net</p>";
+  assert.equal(result.html.trimEnd(), head + content + footer + "</body></html>");
 });
 
 test("empty body still keeps source bytes and follows with original sender", async () => {
@@ -56,7 +55,7 @@ test("a long plain-text body is included through its final line without the old 
   assert.doesNotMatch(result.text, /Preview truncated|Direct forwarding failed/);
 });
 
-test("HTML includes embedded raster image but no remote image", async () => {
+test("HTML retains both embedded and remote image references", async () => {
   const message = fixture(header, 'Content-Type: multipart/related; boundary="rel"', '',
     '--rel', 'Content-Type: text/html; charset=UTF-8', '',
     '<table><tr><td style="color: #333">Hi<img src="cid:logo@example.net"><img src="//example.org/pixel"></td></tr></table>',
@@ -64,8 +63,17 @@ test("HTML includes embedded raster image but no remote image", async () => {
     'Content-Transfer-Encoding: base64', '', 'AP8Q', '--rel--', '');
   const result = await buildPreview(message, sender);
   assert.match(result.html, /<table>/);
-  assert.match(result.html, /color:#333/);
+  assert.match(result.html, /color: #333/);
   assert.match(result.html, /src="cid:logo@example.net"/);
-  assert.doesNotMatch(result.html, /pixel/);
+  assert.ok(result.html.includes('src="//example.org/pixel"'));
   assert.ok(result.attachments.some(a => a.disposition === "inline" && a.contentId === "logo@example.net"));
+});
+
+
+test("HTML fragment gets escaped sender footer without a wrapper rewrite", async () => {
+  const message = fixture('From: "A & B" <sender@example.net>',
+    'Content-Type: text/html; charset=UTF-8', '', '<div style="margin: 0 auto 1em">Original</div>');
+  const result = await buildPreview(message, sender);
+  assert.ok(result.html.startsWith('<div style="margin: 0 auto 1em">Original</div>'));
+  assert.match(result.html, /A &amp; B &lt;sender@example.net&gt;/);
 });

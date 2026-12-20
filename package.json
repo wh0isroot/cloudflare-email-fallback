@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "html-to-text": "10.0.1",
-    "postal-mime": "4.2.1",
-    "sanitize-html": "2.19.0"
+    "postal-mime": "4.2.1"
   }
 }

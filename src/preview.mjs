@@ -1,5 +1,4 @@
 import PostalMime from "postal-mime";
-import sanitizeHtml from "sanitize-html";
 import { compile } from "html-to-text";
 
 const MAX_ESTIMATED_WIRE_BYTES = 24 * 1024 * 1024;
@@ -12,35 +11,6 @@ const toText = compile({
     ...["img", "script", "style", "head", "svg", "iframe"].map(selector => ({ selector, format: "skip" })),
   ],
 });
-const color = /^(?:#[\da-f]{3,8}|[a-z]{3,20})$/iu;
-const length = /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|pt|em|rem|%))$/u;
-const styles = {
-  color: [color], "background-color": [color], "border-color": [color],
-  "font-size": [length], width: [length], height: [length],
-  "max-width": [length], padding: [length], margin: [length],
-  "font-weight": [/^(?:normal|bold|[1-9]00)$/u],
-  "text-align": [/^(?:left|right|center|justify|start|end)$/u],
-  "font-style": [/^(?:normal|italic|oblique)$/u],
-  "text-decoration": [/^(?:none|underline|line-through)$/u],
-};
-const htmlOptions = {
-  allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "font", "center"],
-  allowedAttributes: {
-    "*": ["style", "dir", "lang", "align", "valign"],
-    a: ["href", "title"], img: ["src", "alt", "width", "height"],
-    table: ["border", "cellspacing", "cellpadding", "width", "bgcolor"],
-    td: ["width", "height", "colspan", "rowspan", "bgcolor"],
-    th: ["width", "height", "colspan", "rowspan", "bgcolor", "scope"],
-    font: ["face", "color", "size"], blockquote: ["type"],
-    ol: ["start"], li: ["value"],
-  },
-  allowedStyles: { "*": styles },
-  allowedSchemes: ["http", "https", "mailto"],
-  allowedSchemesByTag: { img: ["cid"] },
-  allowProtocolRelative: false,
-  nonTextTags: ["script", "style", "head", "textarea", "option", "svg", "math", "iframe", "object", "template"],
-};
-
 function oneLine(value) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu, " ").trim();
 }
@@ -73,15 +43,11 @@ function inlineImage(part) {
   return /^[\w.!+@-]{1,200}$/u.test(cid) && /^image\/(?:png|jpe?g|gif|webp)$/iu.test(part.mimeType) ? cid : "";
 }
 
-function cleanHtml(html, cids) {
-  return sanitizeHtml(html, {
-    ...htmlOptions,
-    exclusiveFilter(frame) {
-      if (frame.tag !== "img") return false;
-      const src = frame.attribs.src ?? "";
-      return !src.startsWith("cid:") || !cids.has(src.slice(4));
-    },
-  });
+// Insert the footer without reserializing or stripping the original template.
+function appendHtmlFooter(html, footer) {
+  const tags = [...html.matchAll(/<\/(?:body|html)\s*>/giu)];
+  const end = tags.findLast(tag => /^<\/body/iu.test(tag[0])) ?? tags.at(-1);
+  return end ? html.slice(0, end.index) + footer + html.slice(end.index) : html + footer;
 }
 
 export async function buildPreview(original, envelopeFrom) {
@@ -103,15 +69,11 @@ export async function buildPreview(original, envelopeFrom) {
   }
   const subject = Array.from(oneLine(parsed?.subject)).slice(0, 998).join("") || "(No subject)";
   const wrapText = body => body + "\n\n---\n" + footer.join("\n");
-  const wrapHtml = body => body + "<hr><p>" + footer.map(escapeHtml).join("<br>") + "</p>";
+  const wrapHtml = body => appendHtmlFooter(body, "<hr><p>" + footer.map(escapeHtml).join("<br>") + "</p>");
 
   const parts = parsed?.attachments ?? [];
-  const potentialCids = new Set(parts.map(inlineImage).filter(Boolean));
-  let body = {};
-  let html;
-  if (parsed?.html) {
-    try { html = cleanHtml(parsed.html, potentialCids); } catch { /* Use the text alternative or original.eml. */ }
-  }
+  const body = {};
+  const html = parsed?.html;
   let text = parsed?.text;
   const originalSize = base64WireSize(original.byteLength);
   if (html?.trim() && originalSize + textWireSize(wrapHtml(html)) <= MAX_ESTIMATED_WIRE_BYTES) {
@@ -141,9 +103,6 @@ export async function buildPreview(original, envelopeFrom) {
       includedCids.add(cid);
     }
     attachments.push(entry);
-  }
-  if (body.html && potentialCids.size !== includedCids.size) {
-    try { body.html = wrapHtml(cleanHtml(parsed.html, includedCids)); } catch { /* Keep the already sanitized body. */ }
   }
   return { subject, ...body, attachments };
 }

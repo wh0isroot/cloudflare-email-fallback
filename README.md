@@ -2,7 +2,7 @@
 
 Normal Cloudflare Email Routing forwarding first. If that attempt throws, send a new message from a configurable address to the **same** destination, with the original subject, full readable body where it fits, the original sender at the end, and the intact original attached as `original.eml`. Small attachments are also copied as separate downloads when they fit. No R2, KV, or database. The Worker keeps the original only in memory for the request and does not log addresses or email content.
 
-正常转发成功不补发。转发失败时，用可配置的发件地址给同一个目标发送一封新邮件，保留原主题并直接展示正文和可安全保留的 HTML 排版，末尾标明原发件人，并附原始 `.eml`。体积允许时也单独附上原附件。不存盘，不使用 R2；收件人应按普通邮件附件处理原件。
+正常转发成功不补发。转发失败时，用可配置的发件地址给同一个目标发送一封新邮件，保留原主题并直接展示原正文和 HTML 排版，末尾标明原发件人，并附原始 `.eml`。体积允许时也单独附上原附件。不存盘，不使用 R2；收件人应按普通邮件附件处理原件。
 
 ## Setup
 
@@ -39,7 +39,7 @@ Import only the aliases you are switching; inspect the generated map privately. 
 
 - If both attempts fail, the Worker throws so Routing can return a temporary SMTP failure. The sending server decides whether it retries. A retry or ambiguous destination timeout can cause duplicates.
 - A successful fallback means Email Sending **accepted** it, not that the recipient inbox received it. Check Email Sending Activity Log. Bounces after acceptance do not trigger another fallback. Do not configure the target to route back into this Worker.
-- Originals above 17 MiB still get a normal forward attempt but are too large for this fallback's conservative attachment budget (Cloudflare caps the new message, including MIME overhead, at 25 MiB). Nothing is silently sent without the original attached. Only up to ten original attachments are duplicated as separate files, within the same attachment budget; all original attachments remain in `original.eml`. The fallback preserves plain text and common HTML formatting without remote images or active content. If the body cannot be parsed or fit alongside the intact original under the size limit, open `original.eml` for the complete message. The sender footer reports the received headers, not a verification claim.
+- Originals above 17 MiB still get a normal forward attempt but are too large for this fallback's conservative attachment budget (Cloudflare caps the new message, including MIME overhead, at 25 MiB). Nothing is silently sent without the original attached. Only up to ten original attachments are duplicated as separate files, within the same attachment budget; all original attachments remain in `original.eml`. The fallback passes through the original HTML rather than sanitizing it. It preserves the template, styles, links and remote image references, adding the sender footer before the closing body tag when present. The receiving mail client controls what it will display or load. Use trusted verified destinations and handle links and attachments as you would with normal email. If the body cannot be parsed or fit alongside the intact original under the size limit, open `original.eml` for the complete message. The sender footer reports the received headers, not a verification claim.
 - `npm ci && npm test` (Node.js 22+) runs local mocked tests without credentials. It does not prove live delivery, client attachment rendering, or that a particular provider will accept the message. Verify both paths on a disposable alias before using it for important mail.
 
 MIT licensed.
