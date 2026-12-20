@@ -12,7 +12,10 @@ Normal Cloudflare Email Routing forwarding first. If that attempt throws, send a
    | Variable | Example | Purpose |
    | --- | --- | --- |
    | `FALLBACK_FROM` | `error@example.com` | Sender of the newly composed fallback message |
-   | `ROUTING_MAP` | `{"inbox@example.com":"verified@example.net"}` | Original envelope recipient → its existing Cloudflare forwarding destination |
+   | `ROUTING_MAP` | `{"inbox@example.com":"verified@example.net"}` | Original envelope recipient → its existing Cloudflare forwarding destination (optional if a default is configured; use Text or Secret) |
+   | `DEFAULT_TARGET` | `verified@example.net` | Optional verified destination for recipients without an exact mapping |
+
+   Exact mappings win. With only `DEFAULT_TARGET`, you can omit `ROUTING_MAP`. To cover all remaining addresses on a domain, also point Cloudflare’s catch-all rule to this Worker; setting the variable alone does not change any Routing rule. Use a verified mailbox that does not route back to this Worker.
 
 3. Deploy using Wrangler (`npx wrangler deploy`). If using CLI secrets, upload the Worker before setting its secrets and **do not connect a route yet**. Consider restricting the [send binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) to the private sender and destinations in your deployment. The public example is generic.
 4. Point a disposable alias to **Send to a Worker** and test normal delivery and fallback against a controlled test mailbox/rejection. Only then switch the intended existing rule to this Worker. No change to MX or other rules is needed. To roll back, restore the original **Send to an email** action and destination.

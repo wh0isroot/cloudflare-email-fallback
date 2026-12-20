@@ -75,3 +75,36 @@ test("import exact, enabled direct routes only; reject ambiguity", () => {
   assert.deepEqual({ ...routesFromRules([rule, catchAll, { ...rule, enabled: false }]) }, { [alias]: target });
   assert.throws(() => routesFromRules([rule, rule]), /Duplicate/);
 });
+
+test("default-only configuration forwards unmapped recipients", async () => {
+  const { calls, msg, env } = setup({ to: "other@example.com" });
+  delete env.ROUTING_MAP;
+  env.DEFAULT_TARGET = target;
+  await worker.email(msg, env);
+  assert.deepEqual(calls, [["forward", target]]);
+});
+
+test("exact mapping takes precedence over default", async () => {
+  const { calls, msg, env } = setup();
+  env.DEFAULT_TARGET = "default@example.net";
+  await worker.email(msg, env);
+  assert.deepEqual(calls, [["forward", target]]);
+});
+
+test("fallback email goes to the same default mailbox after 554", async () => {
+  const { calls, msg, env } = setup({ to: "other@example.com", fail: true });
+  env.DEFAULT_TARGET = "default@example.net";
+  await worker.email(msg, env);
+  assert.deepEqual(calls.map(x => x[0]), ["forward", "send"]);
+  assert.equal(calls[0][1], env.DEFAULT_TARGET);
+  assert.equal(calls[1][1].to, env.DEFAULT_TARGET);
+});
+
+test("invalid or looping default does not relay", async () => {
+  for (const value of ["not-an-email", "other@example.com", sender]) {
+    const { calls, msg, env } = setup({ to: "other@example.com" });
+    env.DEFAULT_TARGET = value;
+    await assert.rejects(worker.email(msg, env), /looping destination/);
+    assert.deepEqual(calls, []);
+  }
+});

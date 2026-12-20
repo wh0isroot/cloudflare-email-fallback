@@ -37,7 +37,7 @@ export default {
       || !address(message.to)) throw new Error("Invalid Worker email configuration");
 
     const key = recipientKey(message.to);
-    const target = Object.hasOwn(routes, key) ? routes[key] : undefined;
+    const target = Object.hasOwn(routes, key) ? routes[key] : env.DEFAULT_TARGET;
     if (!address(target) || recipientKey(target) === key || recipientKey(target) === recipientKey(from)) {
       throw new Error("Missing or looping destination");
     }
