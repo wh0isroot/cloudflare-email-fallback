@@ -61,7 +61,6 @@ export default {
     const result = await env.EMAIL.send({
       from,
       to: target,
-      subject: "Mail delivery fallback: original attached",
       ...(await buildPreview(original, message.from)),
     });
     if (!result?.messageId) throw new Error("Fallback send did not return a message ID");
